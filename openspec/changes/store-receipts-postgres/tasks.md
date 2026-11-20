@@ -22,12 +22,12 @@ Every implementation task: failing test first, then the minimal code, then refac
 
 ## 5. Endpoint
 
-- [ ] 5.1 Session provider in `api/deps.py` and engine in the `lifespan` (none when `DATABASE_URL` is unset): "Database not configured" (503, OCR not called) and "Classification without a database" (no session opened for `/classify_*`).
-- [ ] 5.2 `api/router/receipts.py` `POST /receipts`, included in `app.py`: "Successful upload is stored" (201 response body).
-- [ ] 5.3 "Same image uploaded twice" (200, same body, no write, OCR/LLM once).
-- [ ] 5.4 "Concurrent duplicate upload" (unique violation at commit → rollback, 200 with the other receipt).
-- [ ] 5.5 "Unreadable image is not stored" (422) and "Invalid model output is not stored" (502): no `add`, no `commit`.
-- [ ] 5.6 "Database unreachable" (connection error → 503, rollback).
+- [x] 5.1 Session provider in `api/deps.py` and engine in the `lifespan` (none when `DATABASE_URL` is unset): "Database not configured" (503, OCR not called) and "Classification without a database" (no session opened for `/classify_*`).
+- [x] 5.2 `api/router/receipts.py` `POST /receipts`, included in `app.py`: "Successful upload is stored" (201 response body).
+- [x] 5.3 "Same image uploaded twice" (200, same body, no write, OCR/LLM once).
+- [x] 5.4 "Concurrent duplicate upload" (unique violation at commit → rollback, 200 with the other receipt).
+- [x] 5.5 "Unreadable image is not stored" (422) and "Invalid model output is not stored" (502): no `add`, no `commit`.
+- [x] 5.6 "Database unreachable" (connection error → 503, rollback).
 
 ## 6. Documentation
 
