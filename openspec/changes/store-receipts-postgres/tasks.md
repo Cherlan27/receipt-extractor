@@ -7,9 +7,9 @@ Every implementation task: failing test first, then the minimal code, then refac
 
 ## 2. Schema and migrations
 
-- [ ] 2.1 ORM models in `src/receipt_extractor/db/models.py` (`receipts`, `receipt_items`, `categories`; money `Numeric(10, 2)`; `image_sha256` unique; `purchased_on`/`purchased_time`; `source` limited to `upload`/`email`) and `db/session.py` (engine/sessionmaker from a URL). Test: column types and constraints on the table metadata.
-- [ ] 2.2 Alembic setup (`alembic.ini`, `alembic/env.py` reading `DATABASE_URL`, offline mode supported) and the first migration. "Categories are seeded from the Category set": test renders `alembic upgrade head --sql` and checks the six seed rows, the unique SHA-256 constraint and `NUMERIC(10, 2)` (money part of "Money is stored exactly").
-- [ ] 2.3 Delete `src/receipt_extractor/services/__init__db.py`; add `docker-compose.yml` (Postgres service, named volume, credentials from `.env`) and `DATABASE_URL` to a committed `.env.example`.
+- [x] 2.1 ORM models in `src/receipt_extractor/db/models.py` (`receipts`, `receipt_items`, `categories`; money `Numeric(10, 2)`; `image_sha256` unique; `purchased_on`/`purchased_time`; `source` limited to `upload`/`email`) and `db/session.py` (engine/sessionmaker from a URL). Test: column types and constraints on the table metadata.
+- [x] 2.2 Alembic setup (`alembic.ini`, `alembic/env.py` reading `DATABASE_URL`, offline mode supported) and the first migration. "Categories are seeded from the Category set": test renders `alembic upgrade head --sql` and checks the six seed rows, the unique SHA-256 constraint and `NUMERIC(10, 2)` (money part of "Money is stored exactly").
+- [x] 2.3 Delete `src/receipt_extractor/services/__init__db.py`; add `docker-compose.yml` (Postgres service, named volume, credentials from `.env`) and `DATABASE_URL` to a committed `.env.example`.
 
 ## 3. Classifier raw output
 
