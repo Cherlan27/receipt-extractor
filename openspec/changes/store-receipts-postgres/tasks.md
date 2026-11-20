@@ -2,8 +2,8 @@ Every implementation task: failing test first, then the minimal code, then refac
 
 ## 1. ADR and dependencies
 
-- [ ] 1.1 Write `docs/adr/0001-postgres-sqlalchemy-alembic.md` (Status: Accepted, Context, Decision, Consequences) from design.md decisions 1, 3, 5, 6. Status is Accepted before group 2 starts.
-- [ ] 1.2 Add `sqlalchemy` (2.x), `alembic`, `psycopg[binary]` to `pyproject.toml` via `poetry add`; `make check` still passes.
+- [x] 1.1 Write `docs/adr/0001-postgres-sqlalchemy-alembic.md` (Status: Accepted, Context, Decision, Consequences) from design.md decisions 1, 3, 5, 6. Status is Accepted before group 2 starts.
+- [x] 1.2 Add `sqlalchemy` (2.x), `alembic`, `psycopg[binary]` to `pyproject.toml` via `poetry add`; `make check` still passes.
 
 ## 2. Schema and migrations
 
