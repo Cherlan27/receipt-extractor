@@ -31,10 +31,10 @@ Every implementation task: failing test first, then the minimal code, then refac
 
 ## 6. Documentation
 
-- [ ] 6.1 `CLAUDE.md`: Architecture (`db/`, `ReceiptStore`, `receipts_router`, session dependency, data flow for `/receipts`), Configuration (`DATABASE_URL`), dependencies, commands (`docker compose up -d db`, `alembic upgrade head`); remove `services/__init__db.py` from the stub list.
+- [x] 6.1 `CLAUDE.md`: Architecture (`db/`, `ReceiptStore`, `receipts_router`, session dependency, data flow for `/receipts`), Configuration (`DATABASE_URL`), dependencies, commands (`docker compose up -d db`, `alembic upgrade head`); remove `services/__init__db.py` from the stub list.
 
 ## 7. Verification
 
-- [ ] 7.1 `make check` passes twice in a row.
+- [x] 7.1 `make check` passes twice in a row.
 - [ ] 7.2 Manual check "Migration on an empty database" (needs Docker; the upload part needs the GPU, real models and port 8080): `docker compose up -d db`, `alembic upgrade head` on the empty database, check the three tables and six categories, start the server, upload `data/aldi_quittung.jpeg` to `/receipts` twice (201, then 200), check one `receipts` row and its `receipt_items` in `psql`. Record the result here.
 - [ ] 7.3 Stop the server and the database container; port 8080 and the GPU are free.
