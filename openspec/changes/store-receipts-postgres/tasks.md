@@ -13,12 +13,12 @@ Every implementation task: failing test first, then the minimal code, then refac
 
 ## 3. Classifier raw output
 
-- [ ] 3.1 `ReceiptClassifier.classify_text_with_raw()` returns the result and the unmodified model output; `classify_text()` delegates and keeps its behavior (existing tests stay green).
+- [x] 3.1 `ReceiptClassifier.classify_text_with_raw()` returns the result and the unmodified model output; `classify_text()` delegates and keeps its behavior (existing tests stay green).
 
 ## 4. Receipt store
 
-- [ ] 4.1 `services/receipt_store.py` `ReceiptStore.add()`: "Successful upload is stored" (one receipt, items in order, SHA-256, raw text, raw output, source `upload`), "Items reference the category lookup table", "Missing metadata is stored as null", value part of "Money is stored exactly" (mocked session).
-- [ ] 4.2 `ReceiptStore.find_by_sha256()` and the mapping back to a response: "Purchase time survives storage".
+- [x] 4.1 `services/receipt_store.py` `ReceiptStore.add()`: "Successful upload is stored" (one receipt, items in order, SHA-256, raw text, raw output, source `upload`), "Items reference the category lookup table", "Missing metadata is stored as null", value part of "Money is stored exactly" (mocked session).
+- [x] 4.2 `ReceiptStore.find_by_sha256()` and the mapping back to a response: "Purchase time survives storage".
 
 ## 5. Endpoint
 

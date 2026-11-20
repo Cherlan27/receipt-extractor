@@ -35,12 +35,20 @@ class ReceiptClassifier:
         """
         Classify the products of a receipt into categories.
 
+        Same as classify_text_with_raw() without the raw model output.
+        """
+        return self.classify_text_with_raw(text)[0]
+
+    def classify_text_with_raw(self, text: str) -> tuple[ReceiptClassification, str]:
+        """
+        Classify the products of a receipt and return the raw model output too.
+
         Args:
             text (str): The receipt text, usually produced by OCR
 
         Returns:
-            ReceiptClassification: The receipt metadata and the ordered, validated
-            list of items
+            tuple[ReceiptClassification, str]: The receipt metadata and the
+            ordered, validated list of items, and the unmodified model output
 
         Raises:
             ClassificationError: If the model output is not a valid classification
@@ -60,7 +68,7 @@ class ReceiptClassifier:
             raise ClassificationError(str(e), raw_output) from e
 
         self._warn_on_total_mismatch(classification)
-        return classification
+        return classification, raw_output
 
     @staticmethod
     def _warn_on_total_mismatch(classification: ReceiptClassification) -> None:
