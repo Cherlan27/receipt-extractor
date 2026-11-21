@@ -36,5 +36,9 @@ Every implementation task: failing test first, then the minimal code, then refac
 ## 7. Verification
 
 - [x] 7.1 `make check` passes twice in a row.
-- [ ] 7.2 Manual check "Migration on an empty database" (needs Docker; the upload part needs the GPU, real models and port 8080): `docker compose up -d db`, `alembic upgrade head` on the empty database, check the three tables and six categories, start the server, upload `data/aldi_quittung.jpeg` to `/receipts` twice (201, then 200), check one `receipts` row and its `receipt_items` in `psql`. Record the result here.
-- [ ] 7.3 Stop the server and the database container; port 8080 and the GPU are free.
+- [x] 7.2 Manual check "Migration on an empty database" (needs Docker; the upload part needs the GPU, real models and port 8080): `docker compose up -d db`, `alembic upgrade head` on the empty database, check the three tables and six categories, start the server, upload `data/aldi_quittung.jpeg` to `/receipts` twice (201, then 200), check one `receipts` row and its `receipt_items` in `psql`. Record the result here.
+  Result (2026-11-21, real models, port 8080 and GPU were free):
+  - `docker compose down -v && docker compose up -d db --wait`, then `poetry run alembic upgrade head` on the empty database: `\dt` shows `receipts`, `receipt_items`, `categories` (+ `alembic_version`); `categories` has 6 rows (Süßigkeiten, Obst, Gemüse, Fleisch, Brot, Anderes).
+  - `poetry run python -m src.receipt_extractor.main`, then `curl -F "image=@aldi_quittung.jpeg" http://127.0.0.1:8080/receipts` twice: first `201`, second `200` with an identical body (`purchased_at` 2026-02-25T19:33:00, store ALDI, total 21.89).
+  - `psql`: one `receipts` row (id 1, `purchased_on` 2026-02-25, `purchased_time` 19:33:00, `source` upload) and 11 `receipt_items` (positions 0-10, categories joined by name).
+- [x] 7.3 Stop the server and the database container; port 8080 and the GPU are free.
