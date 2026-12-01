@@ -23,9 +23,13 @@ The 201 body comes from the in-memory `Receipt` (`expire_on_commit=False`), not 
 - Recommendation: decide — rounding vs rejecting changes behavior.
 - Option A: quantize `price`/`total` to 2 decimals (`ROUND_HALF_UP`) in `ReceiptStore.add()` and test 201 == 200 body — keeps the upload working, response equals the row / silently rounds (exact value stays in `raw_model_output`).
 - Option B: reject amounts with more than 2 decimals in `ReceiptItem`/`ReceiptClassification` (502) — no silent rounding / also changes `/classify_*` (spec `receipt-classification`), so a spec delta is needed.
-- Decision:
+- Decision: fix — Option A (round `price`/`total` to 2 decimals, `ROUND_HALF_UP`, in `ReceiptStore.add()`; test 201 body == 200 body)
 - Status: open
 
 ### Nits
 - N1 · `CLAUDE.md:83` — Architecture list has two items numbered `6.` (Database, Main Entry Point).
+  - Decision: fix
+  - Status: open
 - N2 · `CLAUDE.md:123` — "and `classification_router` (classification) and `receipts_router`": first "and" should be a comma.
+  - Decision: fix
+  - Status: open
