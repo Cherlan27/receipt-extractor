@@ -1,4 +1,5 @@
 from datetime import datetime
+from decimal import ROUND_HALF_UP, Decimal
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session, selectinload
@@ -8,6 +9,13 @@ from receipt_extractor.models.receipt import (
     ReceiptClassification,
     StoredReceiptResponse,
 )
+
+CENT = Decimal("0.01")
+
+
+def _round_money(amount: Decimal | None) -> Decimal | None:
+    """Round to the 2 decimals of the `NUMERIC(10, 2)` columns."""
+    return None if amount is None else amount.quantize(CENT, rounding=ROUND_HALF_UP)
 
 
 class UnknownCategoryError(Exception):
@@ -39,7 +47,8 @@ class ReceiptStore:
         """
         Add a receipt with its items (in receipt order) to the session.
 
-        Nothing is flushed or committed here.
+        Nothing is flushed or committed here. `total` and item prices are rounded to
+        2 decimals (half up), so the returned receipt equals the stored row.
 
         Raises:
             UnknownCategoryError: If an item's category has no row in `categories`
@@ -61,7 +70,7 @@ class ReceiptStore:
             purchased_on=purchased_at.date() if has_time else purchased_at,
             purchased_time=purchased_at.time() if has_time else None,
             store=classification.store,
-            total=classification.total,
+            total=_round_money(classification.total),
             image_sha256=image_sha256,
             raw_text=raw_text,
             raw_model_output=raw_model_output,
@@ -71,7 +80,7 @@ class ReceiptStore:
                     position=position,
                     product=item.product,
                     quantity=item.quantity,
-                    price=item.price,
+                    price=_round_money(item.price),
                     category=rows[item.category.value],
                 )
                 for position, item in enumerate(classification.items)

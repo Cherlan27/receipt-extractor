@@ -147,6 +147,28 @@ class TestAdd:
         assert [i.price for i in receipt.items] == [Decimal("0.1"), Decimal("0.2")]
         assert receipt.total == Decimal("0.3")
 
+    def test_amounts_are_rounded_to_two_decimals(self, store):
+        classification = _classification(
+            total=1.999,
+            items=[
+                {"product": "A", "price": 1.999, "category": "Obst"},
+                {"product": "B", "price": 1.005, "category": "Obst"},
+                {"product": "C", "price": 1.004, "category": "Obst"},
+            ],
+        )
+
+        receipt = _add(store, classification)
+
+        assert [str(i.price) for i in receipt.items] == ["2.00", "1.01", "1.00"]
+        assert str(receipt.total) == "2.00"
+
+    def test_rounding_leaves_the_raw_model_output_unmodified(self, store):
+        receipt = _add(
+            store, _classification(total=1.999), raw_output='{"total": 1.999}'
+        )
+
+        assert receipt.raw_model_output == '{"total": 1.999}'
+
 
 class TestFindBySha256:
     def test_returns_the_stored_receipt(self, store, session):

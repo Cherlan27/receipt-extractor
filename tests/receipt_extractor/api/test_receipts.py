@@ -189,6 +189,30 @@ class TestStoreReceipt:
         assert receipt.total == Decimal("0.3")
 
 
+class TestRoundedAmounts:
+    def test_created_body_shows_the_stored_amounts_and_matches_the_replay(
+        self, client, session, pipeline
+    ):
+        _, classifier = pipeline
+        classification = ReceiptClassification.model_validate(
+            {
+                "total": 1.999,
+                "items": [{"product": "A", "price": 1.999, "category": "Obst"}],
+            }
+        )
+        classifier.classify_text_with_raw.return_value = (classification, RAW_OUTPUT)
+
+        first = client.post("/receipts", files=_upload())
+        # The database returns what was stored: the receipt that was added.
+        session.scalars.return_value.first.return_value = session.add.call_args.args[0]
+        second = client.post("/receipts", files=_upload())
+
+        assert (first.status_code, second.status_code) == (201, 200)
+        assert first.json()["total"] == 2.0
+        assert first.json()["items"][0]["price"] == 2.0
+        assert second.json() == first.json()
+
+
 class TestDuplicateUpload:
     def test_second_upload_returns_200_without_ocr_llm_or_write(
         self, client, session, pipeline

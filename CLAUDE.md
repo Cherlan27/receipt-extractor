@@ -81,7 +81,7 @@ Currently, there are minimal tests in the `tests/` directory. No test runner is 
 4. **Services / LLM clients** (`src/receipt_extractor/services/`, `src/receipt_extractor/llm/`): model-loading and inference logic, kept independent of FastAPI
 5. **Models** (`src/receipt_extractor/models/`): Pydantic request/response schemas shared between routers and clients
 6. **Database** (`src/receipt_extractor/db/`): SQLAlchemy ORM models and engine/session factories, independent of FastAPI; the schema is managed only by Alembic (`alembic/`, `alembic.ini`), never by `create_all`
-6. **Main Entry Point** (`src/receipt_extractor/main.py`): Starts Uvicorn server with the FastAPI app
+7. **Main Entry Point** (`src/receipt_extractor/main.py`): Starts Uvicorn server with the FastAPI app
 
 ### Key Components
 
@@ -111,7 +111,7 @@ Currently, there are minimal tests in the `tests/` directory. No test runner is 
 - `db/models.py`: ORM `Receipt` (`receipts`: `purchased_on DATE`, `purchased_time TIME` (both nullable), `store`, `total`, unique `image_sha256`, `raw_text`, `raw_model_output`, `source` = `upload`/`email`), `ReceiptItem` (`receipt_items`: `position`, `product`, `quantity`, `price`, `category_id`) and `CategoryRow` (`categories`: `name` unique, `parent_id` unused so far). Money is `NUMERIC(10, 2)`
 - `db/session.py`: `create_db_engine(url)` and `create_session_factory(engine)`. The engine connects lazily
 - `alembic/versions/0001_*`: creates the three tables and seeds `categories` with the six `Category` values. New categories are a data migration
-- `ReceiptStore` (`services/receipt_store.py`): `find_by_sha256()` and `add()` (items in receipt order, category rows looked up by name; an unknown name raises `UnknownCategoryError`). It never commits; the router owns the transaction. `to_response()` rebuilds the response, with `purchased_at` as a `date` unless a time is stored
+- `ReceiptStore` (`services/receipt_store.py`): `find_by_sha256()` and `add()` (items in receipt order, category rows looked up by name; an unknown name raises `UnknownCategoryError`). It never commits; the router owns the transaction. `add()` rounds `total` and item prices to 2 decimals (half up), so the `201` body equals the stored row and the `200` replay; `raw_model_output` stays unmodified. `to_response()` rebuilds the response, with `purchased_at` as a `date` unless a time is stored
 
 #### Pydantic Schemas
 - `models/llm_message.py`: `ChatMessage` (`{role, content}`), `PromptData` (`{messages: list[ChatMessage], max_new_tokens: int = 8192}`, body of `/llm/generate`); `Word`, `TopicRequest` are not wired up to any endpoint
@@ -120,7 +120,7 @@ Currently, there are minimal tests in the `tests/` directory. No test runner is 
 #### FastAPI App (`src/receipt_extractor/api/app.py`)
 - **Lifespan Management**: `ReceiptExtractor` and `LlmClient` are each instantiated once on startup (loading their models) and shared across requests via `app.state.extractor` / `app.state.llm_client`; `ReceiptClassifier` is built on top of the shared `LlmClient` (`app.state.classifier`). When `DATABASE_URL` is set, one engine and session factory are created (`app.state.session_factory`, `None` otherwise). All are torn down on shutdown (the engine is disposed)
 - **CORS**: Allows all origins, credentials, methods, and headers
-- **Routers**: Includes `process_router` (OCR), `llm_router` (LLM generation) and `classification_router` (classification) and `receipts_router` (storage)
+- **Routers**: Includes `process_router` (OCR), `llm_router` (LLM generation), `classification_router` (classification) and `receipts_router` (storage)
 
 #### Routers (`src/receipt_extractor/api/router/`)
 - `receipt_processing.py` — `process_router`: **POST /extract_text** accepts a multipart image upload, reads the bytes, and delegates to `ReceiptExtractor.get_text()` via `Depends(get_extractor)`
