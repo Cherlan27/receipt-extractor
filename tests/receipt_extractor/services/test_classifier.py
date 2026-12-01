@@ -254,3 +254,31 @@ class TestPrompting:
 
         _, kwargs = llm_client.chat.call_args
         assert kwargs["max_new_tokens"] == CLASSIFY_MAX_NEW_TOKENS == 4096
+
+
+class TestClassifyTextWithRaw:
+    def test_returns_result_and_unmodified_model_output(self, classifier, llm_client):
+        raw_output = f"```json\n{VALID_JSON}\n```\n"
+        llm_client.chat.return_value = raw_output
+
+        result, raw = classifier.classify_text_with_raw("Apfel 1.99\nMilch 1,29")
+
+        assert raw == raw_output
+        assert [i.product for i in result.items] == ["Apfel", "Milch"]
+
+    def test_classify_text_returns_the_same_result(self, classifier, llm_client):
+        llm_client.chat.return_value = VALID_JSON
+
+        assert (
+            classifier.classify_text("x") == classifier.classify_text_with_raw("x")[0]
+        )
+
+    def test_invalid_output_still_raises_with_the_raw_output(
+        self, classifier, llm_client
+    ):
+        llm_client.chat.return_value = "not json"
+
+        with pytest.raises(ClassificationError) as exc_info:
+            classifier.classify_text_with_raw("x")
+
+        assert exc_info.value.raw_output == "not json"

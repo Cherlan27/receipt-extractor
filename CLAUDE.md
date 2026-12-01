@@ -28,6 +28,7 @@ poetry shell
 - **Pillow**: Image processing (pillow@12.1)
 - **Accelerate**: GPU acceleration (accelerate@1.12)
 - **load-dotenv**: Loads `.env` into the environment (used by `LlmClient` to read `LLM_MODEL_PATH`)
+- **SQLAlchemy 2.x, Alembic, psycopg 3** (`psycopg[binary]`): PostgreSQL persistence (sync engine/session), schema migrations and driver for `POST /receipts`
 - **LangChain** (`langchain`, used via `langchain_core`): classification prompt (`ChatPromptTemplate`) and output parsing (`PydanticOutputParser`) only — the model itself is still loaded through `transformers`
 
 ### Development Dependencies
@@ -43,6 +44,15 @@ poetry run python -m src.receipt_extractor.main
 
 # From within the src/receipt_extractor directory:
 cd src/receipt_extractor && python main.py
+```
+
+### Database
+```bash
+# Start PostgreSQL (credentials from .env, see .env.example)
+docker compose up -d db
+
+# Create or update the schema (reads DATABASE_URL)
+poetry run alembic upgrade head
 ```
 
 ### Code Quality
@@ -66,11 +76,12 @@ Currently, there are minimal tests in the `tests/` directory. No test runner is 
 
 ### High-Level Flow
 1. **API Layer** (`src/receipt_extractor/api/`): FastAPI application with CORS middleware
-2. **Dependency Injection** (`src/receipt_extractor/api/deps.py`): FastAPI `Depends` providers that pull shared singletons (`ReceiptExtractor`, `LlmClient`, `ReceiptClassifier`) off `request.app.state`
+2. **Dependency Injection** (`src/receipt_extractor/api/deps.py`): FastAPI `Depends` providers that pull shared singletons (`ReceiptExtractor`, `LlmClient`, `ReceiptClassifier`) off `request.app.state`; `get_session` opens one SQLAlchemy `Session` per request from `app.state.session_factory` and closes it afterwards (`503` when no database is configured)
 3. **Routing** (`src/receipt_extractor/api/router/`): one router module per feature area, each declaring its own `APIRouter` and included in `app.py`
 4. **Services / LLM clients** (`src/receipt_extractor/services/`, `src/receipt_extractor/llm/`): model-loading and inference logic, kept independent of FastAPI
 5. **Models** (`src/receipt_extractor/models/`): Pydantic request/response schemas shared between routers and clients
-6. **Main Entry Point** (`src/receipt_extractor/main.py`): Starts Uvicorn server with the FastAPI app
+6. **Database** (`src/receipt_extractor/db/`): SQLAlchemy ORM models and engine/session factories, independent of FastAPI; the schema is managed only by Alembic (`alembic/`, `alembic.ini`), never by `create_all`
+7. **Main Entry Point** (`src/receipt_extractor/main.py`): Starts Uvicorn server with the FastAPI app
 
 ### Key Components
 
@@ -93,16 +104,23 @@ Currently, there are minimal tests in the `tests/` directory. No test runner is 
 - **Purpose**: Classifies receipt text into categorized line items; owns the prompt and the output parser. Independent of FastAPI.
 - **Prompt**: `CLASSIFY_PROMPT` in `src/receipt_extractor/llm/prompts/classify_prompt.py` — a LangChain `ChatPromptTemplate` (German system prompt + `{receipt_text}`); the `{{ }}` in the JSON example are template escapes, and `{format_instructions}` is filled from the parser's schema
 - **Key Methods**:
-  - `classify_text(text: str) -> ReceiptClassification`: Renders the prompt, calls `LlmClient.chat()` (`CLASSIFY_MAX_NEW_TOKENS = 4096`), and parses the output (Markdown code fences are tolerated). Logs a warning (no response field) when `total` is set and differs from the sum of the item prices. Raises `ClassificationError` (carrying the raw model output) if the output is not valid
+  - `classify_text_with_raw(text: str) -> tuple[ReceiptClassification, str]`: Same as `classify_text()` but also returns the unmodified model output (stored by `POST /receipts`)
+  - `classify_text(text: str) -> ReceiptClassification`: Delegates to `classify_text_with_raw()`. Renders the prompt, calls `LlmClient.chat()` (`CLASSIFY_MAX_NEW_TOKENS = 4096`), and parses the output (Markdown code fences are tolerated). Logs a warning (no response field) when `total` is set and differs from the sum of the item prices. Raises `ClassificationError` (carrying the raw model output) if the output is not valid
+
+#### Database (`src/receipt_extractor/db/`, `services/receipt_store.py`)
+- `db/models.py`: ORM `Receipt` (`receipts`: `purchased_on DATE`, `purchased_time TIME` (both nullable), `store`, `total`, unique `image_sha256`, `raw_text`, `raw_model_output`, `source` = `upload`/`email`), `ReceiptItem` (`receipt_items`: `position`, `product`, `quantity`, `price`, `category_id`) and `CategoryRow` (`categories`: `name` unique, `parent_id` unused so far). Money is `NUMERIC(10, 2)`
+- `db/session.py`: `create_db_engine(url)` and `create_session_factory(engine)`. The engine connects lazily
+- `alembic/versions/0001_*`: creates the three tables and seeds `categories` with the six `Category` values. New categories are a data migration
+- `ReceiptStore` (`services/receipt_store.py`): `find_by_sha256()` and `add()` (items in receipt order, category rows looked up by name; an unknown name raises `UnknownCategoryError`). It never commits; the router owns the transaction. `add()` rounds `total` and item prices to 2 decimals (half up), so the `201` body equals the stored row and the `200` replay; `raw_model_output` stays unmodified. `to_response()` rebuilds the response, with `purchased_at` as a `date` unless a time is stored
 
 #### Pydantic Schemas
 - `models/llm_message.py`: `ChatMessage` (`{role, content}`), `PromptData` (`{messages: list[ChatMessage], max_new_tokens: int = 8192}`, body of `/llm/generate`); `Word`, `TopicRequest` are not wired up to any endpoint
-- `models/receipt.py`: `Category` (`Süßigkeiten`, `Obst`, `Gemüse`, `Fleisch`, `Brot`, `Anderes`), `ReceiptItem` (`product` is trimmed and non-blank, `quantity` positive integer, default `1` (`null`/missing → `1`; `0`, negatives, fractions, booleans rejected), `price` the **line total** (quantity × unit price) as an exact `Decimal` that is serialized as a JSON number, `category`; `parse_price` returns a `Decimal` and accepts `1,99`, `1.99`, `1.234,56`, `1,234.56` with optional surrounding whitespace/`€`/`$`/`£`/`EUR` and rejects anything ambiguous such as `2 x 1,99` or `1e3`, NaN/inf and booleans, which ends up as a 502; categories match case-insensitively, anything unknown falls back to `Anderes`), `ReceiptClassification` (`{purchased_at, store, total, items: [...]}`; the three metadata keys are always present and `null` when missing, `null` or blank in the model output; `purchased_at` is a `date`, or a naive `datetime` when a time is printed, parsed from ISO `YYYY-MM-DD[T| ]HH:MM[:SS]` or German `DD.MM.YY[YY][ HH:MM[:SS]]`; `store` is trimmed text; `total` follows the `price` rules; unparseable values end up as a 502), `ReceiptClassificationResponse` (adds `raw_text`), `ClassifyTextRequest` (`{text}`, must be non-blank)
+- `models/receipt.py`: `Category` (`Süßigkeiten`, `Obst`, `Gemüse`, `Fleisch`, `Brot`, `Anderes`), `ReceiptItem` (`product` is trimmed and non-blank, `quantity` positive integer, default `1` (`null`/missing → `1`; `0`, negatives, fractions, booleans rejected), `price` the **line total** (quantity × unit price) as an exact `Decimal` that is serialized as a JSON number, `category`; `parse_price` returns a `Decimal` and accepts `1,99`, `1.99`, `1.234,56`, `1,234.56` with optional surrounding whitespace/`€`/`$`/`£`/`EUR` and rejects anything ambiguous such as `2 x 1,99` or `1e3`, NaN/inf and booleans, which ends up as a 502; categories match case-insensitively, anything unknown falls back to `Anderes`), `ReceiptClassification` (`{purchased_at, store, total, items: [...]}`; the three metadata keys are always present and `null` when missing, `null` or blank in the model output; `purchased_at` is a `date`, or a naive `datetime` when a time is printed, parsed from ISO `YYYY-MM-DD[T| ]HH:MM[:SS]` or German `DD.MM.YY[YY][ HH:MM[:SS]]`; `store` is trimmed text; `total` follows the `price` rules; unparseable values end up as a 502), `ReceiptClassificationResponse` (adds `raw_text`), `StoredReceiptResponse` (adds `id`), `ClassifyTextRequest` (`{text}`, must be non-blank)
 
 #### FastAPI App (`src/receipt_extractor/api/app.py`)
-- **Lifespan Management**: `ReceiptExtractor` and `LlmClient` are each instantiated once on startup (loading their models) and shared across requests via `app.state.extractor` / `app.state.llm_client`; `ReceiptClassifier` is built on top of the shared `LlmClient` (`app.state.classifier`). All are torn down on shutdown
+- **Lifespan Management**: `ReceiptExtractor` and `LlmClient` are each instantiated once on startup (loading their models) and shared across requests via `app.state.extractor` / `app.state.llm_client`; `ReceiptClassifier` is built on top of the shared `LlmClient` (`app.state.classifier`). When `DATABASE_URL` is set, one engine and session factory are created (`app.state.session_factory`, `None` otherwise). All are torn down on shutdown (the engine is disposed)
 - **CORS**: Allows all origins, credentials, methods, and headers
-- **Routers**: Includes `process_router` (OCR), `llm_router` (LLM generation) and `classification_router` (classification)
+- **Routers**: Includes `process_router` (OCR), `llm_router` (LLM generation), `classification_router` (classification) and `receipts_router` (storage)
 
 #### Routers (`src/receipt_extractor/api/router/`)
 - `receipt_processing.py` — `process_router`: **POST /extract_text** accepts a multipart image upload, reads the bytes, and delegates to `ReceiptExtractor.get_text()` via `Depends(get_extractor)`
@@ -111,6 +129,10 @@ Currently, there are minimal tests in the `tests/` directory. No test runner is 
   - **POST /classify_text** accepts `{"text": ...}` and returns `{"purchased_at", "store", "total", "items": [{product, quantity, price, category}, ...]}` (no OCR involved — useful for iterating on the prompt with saved OCR text)
   - **POST /classify_receipt** accepts a multipart image upload, runs OCR, then the same classification, and returns `{"purchased_at", "store", "total", "items": [...], "raw_text": ...}`
   - Errors: `422` if the text is blank or OCR yields no text (the LLM is not called); `502` if the model output cannot be parsed (the raw output is logged, not returned)
+
+- `receipts.py` — `receipts_router`: **POST /receipts** accepts a multipart image upload, hashes the bytes (SHA-256) and looks the hash up first. A known image returns `200` with the stored receipt (no OCR/LLM, no write). Otherwise it runs OCR and `classify_text_with_raw()`, stores the receipt with its items in one transaction and returns `201` with `{"id", "purchased_at", "store", "total", "items": [...], "raw_text"}`
+  - Errors: `422`/`502` as for `/classify_receipt` (nothing is stored); `503` if `DATABASE_URL` is unset (checked before OCR) or the database is unreachable or rejects the write (rolled back). A unique violation at commit (concurrent upload of the same image) is rolled back and answered with `200` and the other receipt
+  - `/classify_text` and `/classify_receipt` stay stateless and work without a database
 
 #### Logging (`src/receipt_extractor/logging_config.py`)
 - Simple INFO-level logging with timestamp, level, logger name, and message
@@ -128,6 +150,19 @@ Client Request (image file)
     GLM-OCR Model (HuggingFace)
         ↓
     Extracted Text (string) → API Response
+```
+
+Storage pipeline:
+```
+Client Request (image file)
+        ↓
+    receipts_router (POST /receipts)  ── SHA-256 known? ──→ 200 + stored receipt
+        ↓ no
+    ReceiptExtractor.get_text() → ReceiptClassifier.classify_text_with_raw()
+        ↓
+    ReceiptStore.add() + session.commit()  (PostgreSQL)
+        ↓
+    {"id", "purchased_at", "store", "total", "items": [...], "raw_text"} (201) → API Response
 ```
 
 Classification pipeline:
@@ -162,13 +197,13 @@ Client Request (PromptData: messages + max_new_tokens)
 ### Configuration
 - Environment variables are defined in `.env` and loaded via `load_dotenv()`:
   - `USERNAME`, `PASSWORD`, `DOWNLOAD_FOALDER` — for the IMAP/email-download integration (see `notebooks/read_mails.ipynb`); not yet wired into the API
+  - `DATABASE_URL` — SQLAlchemy URL of the PostgreSQL database (`postgresql+psycopg://user:password@host:port/db`), used by the API and Alembic. Optional for the API: without it only `POST /receipts` answers `503`. `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DB` (and optional `POSTGRES_PORT`, `POSTGRES_BIND`) configure the container in `docker-compose.yml`. See `.env.example`
   - `LLM_MODEL_PATH` — filesystem path or HuggingFace id of the local causal-LM used by `LlmClient` (default `Qwen/Qwen3.5-9B`). The classification prompt is tuned for Qwen; pointing this at another model (e.g. OpenChat) may degrade output quality
 - Debug configuration available in `.vscode/launch.json` for debugpy
 
 ### Work in progress / stub modules
 These exist on disk but are currently empty or reference modules that don't exist yet — don't assume they're functional without checking first:
 - `src/receipt_extractor/config.py` — empty
-- `src/receipt_extractor/services/__init__db.py` — imports `receipt_extractor.services.database` (Base/engine), which does not currently exist in the tree
 - `src/receipt_extractor/utils/` — empty directory
 
 ## Notes for Development

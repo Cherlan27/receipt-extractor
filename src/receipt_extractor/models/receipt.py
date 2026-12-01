@@ -202,3 +202,7 @@ class ClassifyTextRequest(BaseModel):
     @classmethod
     def strip_text(cls, value):
         return value.strip() if isinstance(value, str) else value
+
+
+class StoredReceiptResponse(ReceiptClassificationResponse):
+    id: int

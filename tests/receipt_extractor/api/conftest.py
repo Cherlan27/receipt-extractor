@@ -7,8 +7,9 @@ from receipt_extractor.api.app import app
 
 
 @pytest.fixture
-def client():
+def client(monkeypatch):
     """TestClient with the heavy ML clients replaced by mocks before lifespan startup runs."""
+    monkeypatch.delenv("DATABASE_URL", raising=False)
     with (
         patch("receipt_extractor.api.app.ReceiptExtractor") as mock_extractor_cls,
         patch("receipt_extractor.api.app.LlmClient") as mock_llm_client_cls,
