@@ -17,3 +17,6 @@
 - 2026-11-21T15:33Z phase 3 review start @4ae966f, worker claude/opus.
 - 2026-11-21T15:35Z phase 3 review end @e29872b, worker claude/opus (ctx_c13adf2232ae), outcome succeeded; accept ok (only review.md changed). Round 1: R1 MINOR decide, N1/N2 nits; trail check false positive at CLAUDE.md:108.
 - 2026-12-01T21:10Z Gate 2: human decided R1 fix (Option A, round in store), N1 fix, N2 fix. (First Gate 2 question was lost in an Orca restart and asked again.)
+- 2026-12-01T21:10Z phase 4 fixes start @15e6abb, worker claude/sonnet.
+- 2026-12-01T21:13Z phase 4 fixes end @957ba42, worker claude/sonnet (ctx_8faa1d70ab0f), outcome succeeded; accept ok (R1/N1/N2 Status fixed; make check by coordinator: 258 passed, 4 skipped, specs 4/4; test diff only additions). The 4 skips are the existing env-dependent tokenizer tests in test_extractor.py (file unchanged): GLM-OCR tokenizer no longer in local HF cache. No second review round (no CRITICAL/MAJOR fixed).
+- 2026-12-01T21:13Z phase 5 archive & PR start @957ba42, worker claude/sonnet.
